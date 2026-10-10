@@ -76,8 +76,8 @@ One honest limitation to name up front: the hook fires after each tool call and 
 
   | Event | Source |
   |---|---|
-  | `session.start` | `SessionStart` (`source: startup`) |
-  | `session.resume` | `SessionStart` (`source: resume`). Same `session_id` as before, so it lands on the same thread. The payload has no link to a previous session. |
+  | `session.start` | `SessionStart` (`source: startup`, `clear` or `fork`). `/clear` and a fork mint a new `session_id` with no link back, so each is a new, unattached thread. |
+  | `session.resume` | `SessionStart` (`source: resume`), from `--resume` or `--continue`. Same `session_id` as before, so it lands on the same thread. |
   | `compact` | `PreCompact` and `SessionStart` with `source: compact`. Both fire for one compaction. |
   | `subagent.spawn` | `SubagentStart`. The `PostToolUse` for the `Agent` tool is recorded as an ordinary `tool` event. |
   | `subagent.return` | `SubagentStop` where `agent_type` is non-empty. An empty `agent_type` is an internal helper, not a subagent: logged, not committed. |

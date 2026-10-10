@@ -44,8 +44,8 @@ Every event has these fields.
 |---|---|---|
 | `prompt` | `text` | `UserPromptSubmit` |
 | `tool` | `tool`, `paths`, `input`, `response` | `PostToolUse` |
-| `session.start` | `session` | `SessionStart` (`source: startup`) |
-| `session.resume` | `session` | `SessionStart` (`source: resume`). Same thread as the session it resumes; Claude Code reports no link, so there is no `resumed_from`. |
+| `session.start` | `session`, `source` (`startup`, `clear` or `fork`) | `SessionStart`. `clear` and `fork` start a new thread; Claude Code reports no link to the old one, so they are unattached. |
+| `session.resume` | `session` | `SessionStart` (`source: resume`). Same thread as the session it resumes, so there is no `resumed_from`. |
 | `compact` | `session`, `trigger` (optional: `manual` or `auto`; only `PreCompact` has it) | `PreCompact` and `SessionStart` (`source: compact`). Both fire for one compaction. |
 | `subagent.spawn` | `subagent` (`{ "id": string, "type": string }`) | `SubagentStart` |
 | `subagent.return` | `subagent` (`{ "id": string, "type": string }`) | `SubagentStop` with a non-empty `agent_type` |

@@ -1,6 +1,6 @@
 # Hook payloads, as observed
 
-Recorded 2026-10-11 with Claude Code 2.1.296 in a scratch repo, using `scripts/dump-hook.mjs`. One real session (start, six prompts, Write, Edit, Bash, parallel Read, two parallel subagents, `/compact`), then `--resume`. 50 payloads, all in `packages/lane/test/fixtures/hooks/`; `timing.log` there holds the start and end of each hook run.
+Recorded 2026-10-11 with Claude Code 2.1.296 in a scratch repo, using `scripts/dump-hook.mjs`. One real session (start, six prompts, Write, Edit, Bash, parallel Read, two parallel subagents, `/compact`), then `--resume`. A second pass covered `/clear`, `--continue` and `--continue --fork-session`. 63 payloads, all in `packages/lane/test/fixtures/hooks/`, labelled `basic`, `resume`, `clear`, `continue` and `fork` in the file name; `timing.log` there holds the start and end of each hook run.
 
 This is what one version did in one session. Re-check when Claude Code is upgraded.
 
@@ -12,7 +12,18 @@ There is nothing to link. `claude --resume` keeps the **same `session_id`** and 
 
 So a resumed session lands on the same thread with a `session.resume` event in the middle. The same is true of `/compact`: `SessionStart` with `source: compact` has the same `session_id`.
 
-**Not tested:** `/clear`, `--continue` and `--fork-session`. If any of those mint a new `session_id`, whether they carry a link is still unknown.
+The other ways in were run afterwards (`clear-*`, `continue-*`, `fork-*` fixtures):
+
+| Action | `session_id` | `source` | Link to the old session |
+|---|---|---|---|
+| `--resume` | same | `resume` | none |
+| `--continue` | same | `resume` | none |
+| `/clear` | **new** | `clear` | none |
+| `--continue --fork-session` | **new** | `fork` | none |
+
+`clear` and `fork` payloads have no `model` and no parent id. `fork` carries the same `seconds_since_last_response` and `context_tokens` fields as `resume`. So `/clear` and a fork each start a **new, unattached thread**. The only things tying a fork to its parent are the same `cwd` and a short gap, which is a guess, and lane does not guess.
+
+The new transcripts do contain the old id: after `/clear`, 9 lines of the new `.jsonl` carry the old id in a stale `session_id` key next to the new `sessionId`. That looks like bookkeeping, not a contract. Lane does not read transcripts (see "Later" in the spec), so nothing here relies on it.
 
 ### 2. Do subagent tool calls fire `PostToolUse` with the parent's session id? Is there a field that distinguishes them?
 
@@ -51,7 +62,7 @@ Yes, sometimes. The dump script holds each `PostToolUse` open for 300ms, so over
 
 | Event | Fields beyond the common ones |
 |---|---|
-| `SessionStart` | `source` (`startup`, `resume`, `compact`), `model` (not on resume) |
+| `SessionStart` | `source` (`startup`, `resume`, `compact`, `clear`, `fork`), `model` (only on `startup` and `compact`) |
 | `UserPromptSubmit` | `prompt` |
 | `PostToolUse` | `tool_name`, `tool_input`, `tool_response` |
 | `PreCompact` | `trigger` (`manual` seen), `custom_instructions` |
@@ -69,7 +80,7 @@ Tool payload shapes that matter for redaction and truncation:
 
 ## Things the spec did not expect
 
-1. **`SubagentStop` fires after almost every `Stop`, for helpers that are not subagents.** Of 9 `SubagentStop` events, 7 had `agent_type: ""` and no matching `SubagentStart`. Their `last_assistant_message` was `commit these files`, `make it more formal`, `read c.txt to confirm the edit`, and (after `/compact`) the ~7 KB compaction summary. These look like prompt-suggestion and summariser agents. Mapping every `SubagentStop` to `subagent.return` would put roughly one false return on every turn. The two real ones had a non-empty `agent_type` and a matching `SubagentStart`.
+1. **`SubagentStop` fires after almost every `Stop`, for helpers that are not subagents.** Of 9 `SubagentStop` events in the main session, 7 had `agent_type: ""` and no matching `SubagentStart`. Their `last_assistant_message` was `commit these files`, `make it more formal`, `read c.txt to confirm the edit`, and (after `/compact`) the ~7 KB compaction summary. These look like prompt-suggestion and summariser agents. Mapping every `SubagentStop` to `subagent.return` would put roughly one false return on every turn. The two real ones had a non-empty `agent_type` and a matching `SubagentStart`.
 2. **A subagent's report comes back as a `UserPromptSubmit`.** The parent receives `<agent-message from="<agent_id>">[Subagent hand-back] …` through the prompt hook, and the subagent calls a tool named `SubagentHandback` first. A `prompt` event is therefore not always a human.
 3. **`Stop` is per turn, and it fired while subagents were still running.** `background_tasks` listed both as `running`. The subagents carried on, and their work arrived after the parent's `Stop`.
 4. **`PreCompact` and `SessionStart` (`source: compact`) both fire for one compaction**, 17 seconds apart in this run.
@@ -80,7 +91,7 @@ Tool payload shapes that matter for redaction and truncation:
 
 | Hook | Lane event |
 |---|---|
-| `SessionStart` `startup` | `session.start` |
+| `SessionStart` `startup`, `clear`, `fork` | `session.start`, with `source`. A new thread, unattached: Claude Code gives no link. |
 | `SessionStart` `resume` | `session.resume`, same thread |
 | `PreCompact`, `SessionStart` `compact` | `compact` (two events per compaction) |
 | `SubagentStart` | `subagent.spawn` |
@@ -90,4 +101,4 @@ Tool payload shapes that matter for redaction and truncation:
 | `UserPromptSubmit` | `prompt`; a text starting `<agent-message from=` is a hand-back |
 | `Stop` | `stop` |
 
-Not settled: whether a subagent is its own lane or a span inside its parent's. The data allows either. See the message that accompanied this file.
+Decided: one thread per `session_id`, events carry `agent`, and the read model decides whether a subagent is drawn as its own lane or a span in its parent's (plan slice 9).

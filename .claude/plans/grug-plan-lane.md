@@ -20,7 +20,7 @@ Reorder, skip, or add slices as the codebase teaches you. The plan serves you, n
 **Done when:** payloads are saved under `packages/lane/test/fixtures/hooks/`, `docs/hooks.md` answers the three questions (resume link, subagent session id, concurrent `PostToolUse`), and the event tables in both spec documents match what was found.
 **Depends on:** nothing
 **Needs a human:** you have to drive the real session. Not something an agent can do alone.
-**Result (2026-10-11):** see `docs/hooks.md`. Resume keeps the same `session_id` and has no link. Subagent calls carry the parent's `session_id` plus `agent_id` and `agent_type`. `PostToolUse` hooks do run concurrently. **Decided:** one thread per `session_id`; events carry `agent: {id, type}`; the read model decides how subagents are drawn (lane or span). Capture stays out of that question. `scripts/dump-hook.mjs` and `scripts/dump-hooks.settings.json` are throwaway: delete them when slice 3 lands.
+**Result (2026-10-11):** see `docs/hooks.md`. `--resume` and `--continue` keep the same `session_id` and have no link; `/clear` and `--fork-session` mint a new `session_id` (`source: clear` / `fork`) with no link either. Subagent calls carry the parent's `session_id` plus `agent_id` and `agent_type`. `PostToolUse` hooks do run concurrently. **Decided:** one thread per `session_id`; events carry `agent: {id, type}`; the read model decides how subagents are drawn (lane or span). Capture stays out of that question. `scripts/dump-hook.mjs` and `scripts/dump-hooks.settings.json` are throwaway: delete them when slice 3 lands.
 
 ### [ ] 2. Scaffold and `lane init`
 **What:** npm workspaces with `packages/schema` and `packages/lane`, TypeScript, esbuild, `node:test`, formatter and linter, and a `lane` bin whose `init` writes `.lane/config.json` and the hook entries in `.claude/settings.json`. Move the three spec documents into `docs/` as the spec's layout says, and fix the paths in `CLAUDE.md` and `README.md`.
@@ -35,9 +35,9 @@ Reorder, skip, or add slices as the codebase teaches you. The plan serves you, n
 **Depends on:** 1, 2
 
 ### [ ] 4. Capture every hook event
-**What:** Handle `UserPromptSubmit`, `SessionStart` (startup, resume, compact), `PreCompact`, `SubagentStart`, `SubagentStop` and `Stop`, using the mapping table in `docs/hooks.md`. A `SubagentStop` with an empty `agent_type` is an internal helper: log it, commit nothing.
+**What:** Handle `UserPromptSubmit`, `SessionStart` (startup, resume, compact, clear, fork), `PreCompact`, `SubagentStart`, `SubagentStop` and `Stop`, using the mapping table in `docs/hooks.md`. A `SubagentStop` with an empty `agent_type` is an internal helper: log it, commit nothing.
 **Cut point:** Capture
-**Done when:** feeding each recorded fixture payload to the hook binary produces one commit of the expected type, except the 7 empty-`agent_type` `SubagentStop` fixtures, which produce a log line and no commit; and the resume fixture lands on the same thread as the session it resumes.
+**Done when:** feeding each recorded fixture payload to the hook binary produces one commit of the expected type, except the 8 empty-`agent_type` `SubagentStop` fixtures, which produce a log line and no commit; the `resume` and `continue` fixtures land on the same thread as the session they resume; and the `clear` and `fork` fixtures start new threads with `source` recorded.
 **Depends on:** 3
 
 ### [ ] 5. Redaction and truncation at capture
@@ -65,10 +65,9 @@ Reorder, skip, or add slices as the codebase teaches you. The plan serves you, n
 **Depends on:** 4
 
 ### [ ] 9. Seams
-**What:** Mark resume, subagent spawn/return and compaction in the timeline output, drawing only what the events say. **The open question lives here:** a subagent is either its own lane or a span inside its parent's. Settle it against the recorded fixtures and emit the answer as fields on the rows, so the UI stays dumb. Resume is a `session.resume` row inside one thread, not a join between two.
+**What:** Mark resume, subagent spawn/return and compaction in the timeline output, drawing only what the events say. **The open question lives here:** a subagent is either its own lane or a span inside its parent's. Settle it against the recorded fixtures and emit the answer as fields on the rows, so the UI stays dumb. Resume (`--resume`, `--continue`) is a `session.resume` row inside one thread. `/clear` and a fork are a new thread with `source: clear` or `fork` and no link to the old one.
 **Cut point:** Read model
-**Done when:** test 3 passes (a resumed session is one thread with a seam row); a subagent's spawn, its tool calls and its return can be traced from the output by `agent.id`; and the parent's `Stop` landing before its subagents finish is shown as it happened, not tidied.
-**Before starting:** run `/clear`, `--continue` and `--fork-session` once with the dump hook (still in `scripts/` until slice 3) and see whether any mints a new `session_id` or carries a link. If none does, the spec's "unattached lane with a gap" case is dead; delete it from test 3. If one does, handle exactly that.
+**Done when:** test 3 passes (a resumed session is one thread with a seam row); a `clear` or `fork` thread comes out unattached, labelled by its `source`, with a gap and not a guessed join, even though the same `cwd` and a short gap make a guess easy; a subagent's spawn, its tool calls and its return can be traced from the output by `agent.id`; and the parent's `Stop` landing before its subagents finish is shown as it happened, not tidied.
 **Depends on:** 8
 
 ### [ ] 10. Collisions
@@ -173,7 +172,7 @@ Reorder, skip, or add slices as the codebase teaches you. The plan serves you, n
 - The collector itself (`je-spec-collector.md`). It can start any time after slice 14.
 
 ## Grug's Slicing Notes
-- **Slice 1 reshaped slices 3, 4, 5, 6, 8, 9 and 14 (done, 2026-10-11).** Subagent calls carry the parent's session id plus `agent_id`, so they can be told apart; resume has no link and keeps the session id. Decided: one thread per `session_id`, events tagged with `agent`, and the read model (slice 9) chooses lane or span. Test 3 holds trivially. Slice 9 first checks `/clear`, `--continue` and `--fork-session`, which slice 1 did not run.
+- **Slice 1 reshaped slices 3, 4, 5, 6, 8, 9 and 14 (done, 2026-10-11).** Subagent calls carry the parent's session id plus `agent_id`, so they can be told apart; resume has no link and keeps the session id. Decided: one thread per `session_id`, events tagged with `agent`, and the read model (slice 9) chooses lane or span. Test 3 holds trivially for resume. `/clear` and fork were checked afterwards: both start a new thread with no link, so the spec's "unattached lane with a gap" case is real and stays in slice 9.
 - **The 50ms budget is the biggest risk to the design, and slice 3 is where you find out.** Node's own start-up plus four or five `git` subprocesses per call is a lot to fit in 50ms. Log the duration from the first commit, measure it on a real-sized repo in slice 3, and decide then whether the budget, the bundle or the number of git calls has to give. Don't wait for slice 6.
 - **Two things moved out of spec step 1.** `review-inbox.md` now lands with the review CLI (slice 18) and the `.vscode/tasks.json` entry with `lane serve` (slice 11), so `lane init` never writes a pointer to a command that doesn't exist yet. Say so if you'd rather keep init whole.
 - **Slice 14 picks two dependencies the spec half-names:** `json-schema-to-typescript` (named in the schema doc) and a JSON Schema validator for the tests (not named). Choose the validator deliberately in that slice.
