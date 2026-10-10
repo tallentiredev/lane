@@ -77,11 +77,13 @@ One honest limitation to name up front: the hook fires after each tool call and 
   | Event | Source |
   |---|---|
   | `session.start` | `SessionStart` (`source: startup`) |
-  | `session.resume` | `SessionStart` (`source: resume`), with `resumed_from` only if the payload provides it |
-  | `compact` | `PreCompact`, or `SessionStart` with `source: compact` |
-  | `subagent.spawn` | `PostToolUse` for the subagent tool — see verify item below |
-  | `subagent.return` | `SubagentStop` |
-  | `stop` | `Stop` |
+  | `session.resume` | `SessionStart` (`source: resume`). Same `session_id` as before, so it lands on the same thread. The payload has no link to a previous session. |
+  | `compact` | `PreCompact` and `SessionStart` with `source: compact`. Both fire for one compaction. |
+  | `subagent.spawn` | `SubagentStart`. The `PostToolUse` for the `Agent` tool is recorded as an ordinary `tool` event. |
+  | `subagent.return` | `SubagentStop` where `agent_type` is non-empty. An empty `agent_type` is an internal helper, not a subagent: logged, not committed. |
+  | `stop` | `Stop`. Fires at the end of each turn, not the end of the session. |
+
+  Verified against Claude Code 2.1.296. See `docs/hooks.md`. A subagent's tool calls carry the parent's `session_id` plus `agent_id` and `agent_type`, so they are distinguishable, and a `prompt` whose text starts `<agent-message from=` is a subagent's hand-back, not a human.
 
 - Payload limits: `tool_response` for `Read` is never stored. Any other `tool_input`, `tool_response` or prompt over 16 KB is cut to its first 16 KB, and the original byte length is kept. `schema-lane-v1.md` defines how cut and withheld fields appear in exported events.
 - Never touches the user's branch, index or working tree.

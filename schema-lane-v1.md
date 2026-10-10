@@ -33,6 +33,7 @@ Every event has these fields.
 | `type` | string | One of the types below. |
 | `summary` | string | One line, at most 120 characters, e.g. `Edit src/deliver.ts`. |
 | `producer` | string | `lane/<version>`. For debugging only. |
+| `agent` | `{ "id": string, "type": string }` | Only present on events made by a subagent. Absent for the main agent. |
 | `changes` | array | Files this event changed. Empty when nothing changed. |
 | `changes_omitted` | integer | Only present when more than 1,000 files changed. The number left out of `changes`. |
 | `withheld` | object | Only present when a content field on this event was withheld. Keyed by field name. See "Withheld content". |
@@ -44,13 +45,15 @@ Every event has these fields.
 | `prompt` | `text` | `UserPromptSubmit` |
 | `tool` | `tool`, `paths`, `input`, `response` | `PostToolUse` |
 | `session.start` | `session` | `SessionStart` (`source: startup`) |
-| `session.resume` | `session`, `resumed_from` (optional) | `SessionStart` (`source: resume`) |
-| `compact` | `session`, `trigger` (optional: `manual` or `auto`) | `PreCompact`, or `SessionStart` (`source: compact`) |
-| `subagent.spawn` | `subagent` (optional) | `PostToolUse` for the subagent tool |
-| `subagent.return` | `subagent` (optional) | `SubagentStop` |
-| `stop` | none | `Stop`. Fires when the agent finishes a turn, not when the session ends. |
+| `session.resume` | `session` | `SessionStart` (`source: resume`). Same thread as the session it resumes; Claude Code reports no link, so there is no `resumed_from`. |
+| `compact` | `session`, `trigger` (optional: `manual` or `auto`; only `PreCompact` has it) | `PreCompact` and `SessionStart` (`source: compact`). Both fire for one compaction. |
+| `subagent.spawn` | `subagent` (`{ "id": string, "type": string }`) | `SubagentStart` |
+| `subagent.return` | `subagent` (`{ "id": string, "type": string }`) | `SubagentStop` with a non-empty `agent_type` |
+| `stop` | none | `Stop`. Fires when the agent finishes a turn, not when the session ends. Subagents can still be running. |
 
-The subagent fields are provisional until lane build step 0 has shown what the hook payloads actually carry.
+A `prompt` whose `text` starts `<agent-message from=` is a subagent handing back its report, not a human. It stays a `prompt` event.
+
+Every event made by a subagent also carries `agent` in the envelope, so a reader can tell it from its parent's. Verified against Claude Code 2.1.296; see `docs/hooks.md`.
 
 On `tool` events:
 

@@ -1,0 +1,11 @@
+{
+  "hooks": {
+    "SessionStart": [{ "hooks": [{ "type": "command", "command": "node /home/daniel/Source/lane/scripts/dump-hook.mjs" }] }],
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "node /home/daniel/Source/lane/scripts/dump-hook.mjs" }] }],
+    "PostToolUse": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "node /home/daniel/Source/lane/scripts/dump-hook.mjs" }] }],
+    "PreCompact": [{ "hooks": [{ "type": "command", "command": "node /home/daniel/Source/lane/scripts/dump-hook.mjs" }] }],
+    "SubagentStart": [{ "hooks": [{ "type": "command", "command": "node /home/daniel/Source/lane/scripts/dump-hook.mjs" }] }],
+    "SubagentStop": [{ "hooks": [{ "type": "command", "command": "node /home/daniel/Source/lane/scripts/dump-hook.mjs" }] }],
+    "Stop": [{ "hooks": [{ "type": "command", "command": "node /home/daniel/Source/lane/scripts/dump-hook.mjs" }] }]
+  }
+}
