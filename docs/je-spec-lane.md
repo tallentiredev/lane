@@ -67,7 +67,7 @@ One honest limitation to name up front: the hook fires after each tool call and 
 **Capture**
 
 - Hooks: `PostToolUse` on every tool, `UserPromptSubmit`, `SessionStart`, `PreCompact`, `SubagentStop` and `Stop`.
-- One commit per invocation on `refs/lane/threads/<thread-id>`. Commit message: a one-line summary, blank line, then the event as JSON. Tree is the working tree at that moment.
+- One commit per invocation on `refs/lane/threads/<thread-id>`. Commit message: a one-line summary, blank line, then the event as JSON. Tree is the working tree at that moment. Read-only tools (`Read`, `Grep`, `Glob`, `WebFetch`, `WebSearch`) skip the scan and reuse the parent's tree, so a change made behind the agent's back appears at the next tool that can write.
 - Events that changed nothing (a `Read`, a prompt, a `session.start`) still commit, reusing the parent's tree. Unchanged trees are free in git, so this costs almost nothing.
 - Each event records the branch checked out in the agent's worktree, so a reader can tell which piece of work it belongs to.
 - Prompts are recorded via `UserPromptSubmit`. Half of reviewing a process is knowing what the agent was asked.

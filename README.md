@@ -13,7 +13,9 @@ npm run build
 lane init                        # in a git repo
 ```
 
-`lane init` writes `.lane/config.json` and adds a `lane hook` entry for each hook event to `.claude/settings.json`. It is safe to run twice. `lane hook` itself is not built yet, so don't run init in a repo you are using.
+`lane init` writes `.lane/config.json` and adds a `lane hook` entry for each hook event to `.claude/settings.json`. It is safe to run twice.
+
+`lane hook` records `PostToolUse` as one commit on `refs/lane/threads/<session id>` and logs every call to `<git-common-dir>/lane/lane.log`. It ignores the other events for now, and it has no redaction yet, so keep it off repos with secrets that are not gitignored. Read a thread back with `git log refs/lane/threads/<session id>`.
 
 ## Test
 
