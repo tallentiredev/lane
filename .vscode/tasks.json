@@ -1,0 +1,12 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "lane serve",
+      "type": "shell",
+      "command": "lane serve",
+      "isBackground": true,
+      "problemMatcher": []
+    }
+  ]
+}

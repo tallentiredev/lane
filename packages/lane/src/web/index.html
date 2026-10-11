@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>lane</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --gutter: 6rem;
+        --line: color-mix(in srgb, CanvasText 18%, transparent);
+        --faint: color-mix(in srgb, CanvasText 7%, transparent);
+        --muted: color-mix(in srgb, CanvasText 60%, transparent);
+        font: 14px/1.4 system-ui, sans-serif;
+      }
+      body {
+        margin: 0;
+      }
+      /* One line per lane, drawn once behind every row: the lanes are what the eye follows. */
+      #app {
+        --lanes: 1;
+        min-width: calc(var(--gutter) + var(--lanes) * 16rem);
+        background-image: linear-gradient(to right, var(--line) 1px, transparent 1px);
+        background-size: calc((100% - var(--gutter)) / var(--lanes)) 100%;
+        background-position: var(--gutter) 0;
+        background-repeat: repeat-x;
+      }
+      .head,
+      summary {
+        display: grid;
+        grid-template-columns: var(--gutter) repeat(var(--lanes), minmax(0, 1fr));
+      }
+      .head {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        background: Canvas;
+        border-bottom: 1px solid var(--line);
+      }
+      small,
+      .time,
+      .agent {
+        color: var(--muted);
+      }
+      .lane-title {
+        padding: 0.4rem 0.5rem;
+        overflow: hidden;
+      }
+      .lane-title strong,
+      .lane-title small {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .message {
+        padding: 1rem;
+      }
+      .error {
+        color: #c33;
+      }
+
+      summary {
+        cursor: pointer;
+        list-style: none;
+      }
+      summary::-webkit-details-marker {
+        display: none;
+      }
+      .time {
+        padding: 0.15rem 0.5rem;
+        font: 12px/1.6 ui-monospace, monospace;
+      }
+      .card {
+        margin: 1px 0.4rem;
+        padding: 0.15rem 0.5rem;
+        background: var(--faint);
+        border-left: 3px solid var(--line);
+        overflow-wrap: anywhere;
+      }
+      summary:hover .card,
+      details[open] .card {
+        background: var(--line);
+      }
+      .type {
+        margin-right: 0.5rem;
+        font: 11px ui-monospace, monospace;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      .agent {
+        margin-right: 0.5rem;
+        font-size: 12px;
+      }
+      details[data-type="prompt"] .card {
+        border-left-color: #38c;
+        font-weight: 600;
+      }
+      details[data-type="bad"] .card {
+        border-left-color: #c33;
+      }
+
+      .detail {
+        margin: 0 0.4rem 0.4rem calc(var(--gutter) + 0.4rem);
+        padding: 0.5rem 0.75rem;
+        background: Canvas;
+        border: 1px solid var(--line);
+        overflow-x: auto;
+      }
+      .detail pre {
+        margin: 0 0 0.5rem;
+        font: 12px/1.45 ui-monospace, monospace;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .label {
+        margin: 0.25rem 0;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .diff .add {
+        background: rgba(40, 160, 70, 0.22);
+      }
+      .diff .del {
+        background: rgba(210, 50, 50, 0.22);
+      }
+      .diff .hunk {
+        color: #38c;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"><p class="message">Loading…</p></div>
+    <script src="/app.js"></script>
+  </body>
+</html>

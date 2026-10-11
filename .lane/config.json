@@ -1,0 +1,13 @@
+{
+  "repo": {
+    "id": "da50b4f6-8d34-49df-af2c-675c248df2b1",
+    "name": "lane"
+  },
+  "capture": {
+    "redact": [
+      ".env*",
+      "*.pem",
+      "*.key"
+    ]
+  }
+}

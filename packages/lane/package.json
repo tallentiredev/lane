@@ -6,6 +6,6 @@
     "lane": "dist/cli.js"
   },
   "scripts": {
-    "build": "esbuild src/cli.ts --bundle --platform=node --target=node22 --format=esm --outfile=dist/cli.js"
+    "build": "esbuild src/cli.ts --bundle --platform=node --target=node22 --format=esm --outfile=dist/cli.js && esbuild src/web/app.ts src/web/index.html --bundle --target=es2022 --format=iife --loader:.html=copy --outdir=dist/web"
   }
 }

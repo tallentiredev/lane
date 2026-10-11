@@ -1,23 +1,8 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
-import {
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type TestContext, test } from "node:test";
-import { fileURLToPath } from "node:url";
-
-// The built bin, not the source: `npm test` builds first, and the bin is the real cut point.
-const cli = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
-const fixtureDir = fileURLToPath(new URL("./fixtures/hooks/", import.meta.url));
-
-type Payload = Record<string, unknown>;
+import { test } from "node:test";
+import { fixtureDir, git, lane, makeRepo, type Payload } from "./helpers.ts";
 
 // Recorded payloads from a real session (docs/hooks.md), all from one session id.
 function fixtures(suffix: string): Payload[] {
@@ -36,26 +21,6 @@ const READ = mainAgent(fixtures("PostToolUse-Read"));
 const SUBAGENT_EDIT = subagent(fixtures("PostToolUse-Edit"));
 const HELPER_STOP = fixtures("SubagentStop").find((p) => !p.agent_type) as Payload;
 const THREAD = EDIT.session_id as string;
-
-function git(cwd: string, ...args: string[]): string {
-  return execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
-}
-
-function lane(cwd: string, args: string[], input?: string) {
-  return spawnSync("node", [cli, ...args], { cwd, encoding: "utf8", input });
-}
-
-// A repo with one commit and lane initialised and committed, as a team repo would have it.
-function makeRepo(t: TestContext): string {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "lane-capture-")));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  git(dir, "init", "-q", "-b", "main");
-  writeFileSync(join(dir, "a.txt"), "one\n");
-  assert.equal(lane(dir, ["init"]).status, 0);
-  git(dir, "add", "-A");
-  git(dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init");
-  return dir;
-}
 
 // The payload as Claude Code would send it from this repo, editing `file`.
 function payloadIn(dir: string, base: Payload, file = "a.txt"): Payload {

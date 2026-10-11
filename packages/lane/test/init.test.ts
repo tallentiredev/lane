@@ -58,10 +58,53 @@ test("init writes config and all hook entries, and a second run changes nothing"
   const configBytes = readFileSync(join(repo, ".lane", "config.json"), "utf8");
   const settingsBytes = readFileSync(join(repo, ".claude", "settings.json"), "utf8");
 
+  const tasks = readJson(join(repo, ".vscode", "tasks.json"));
+  assert.equal(tasks.version, "2.0.0");
+  assert.equal(tasks.tasks.length, 1);
+  assert.equal(tasks.tasks[0].label, "lane serve");
+  assert.equal(tasks.tasks[0].command, "lane serve");
+  const tasksBytes = readFileSync(join(repo, ".vscode", "tasks.json"), "utf8");
+
   const second = lane(repo, "init");
   assert.equal(second.status, 0, second.stderr);
   assert.equal(readFileSync(join(repo, ".lane", "config.json"), "utf8"), configBytes);
   assert.equal(readFileSync(join(repo, ".claude", "settings.json"), "utf8"), settingsBytes);
+  assert.equal(readFileSync(join(repo, ".vscode", "tasks.json"), "utf8"), tasksBytes);
+});
+
+test("init adds the serve task beside the user's own tasks", (t) => {
+  const repo = tempDir(t, true);
+  const mine = { label: "build", type: "shell", command: "npm run build" };
+  mkdirSync(join(repo, ".vscode"));
+  writeFileSync(
+    join(repo, ".vscode", "tasks.json"),
+    JSON.stringify({ version: "2.0.0", inputs: [], tasks: [mine] }),
+  );
+
+  const result = lane(repo, "init");
+  assert.equal(result.status, 0, result.stderr);
+
+  const tasks = readJson(join(repo, ".vscode", "tasks.json"));
+  assert.deepEqual(tasks.inputs, []);
+  assert.deepEqual(
+    tasks.tasks.map((task: { label: string }) => task.label),
+    ["build", "lane serve"],
+  );
+  assert.deepEqual(tasks.tasks[0], mine);
+});
+
+test("init leaves a tasks.json with comments alone, says so, and still installs the hooks", (t) => {
+  const repo = tempDir(t, true);
+  mkdirSync(join(repo, ".vscode"));
+  const withComments = '{\n  // my tasks\n  "version": "2.0.0",\n  "tasks": []\n}\n';
+  writeFileSync(join(repo, ".vscode", "tasks.json"), withComments);
+
+  const result = lane(repo, "init");
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /\.vscode\/tasks\.json: skipped .*"command":"lane serve"/);
+  assert.equal(readFileSync(join(repo, ".vscode", "tasks.json"), "utf8"), withComments);
+  assert.ok(existsSync(join(repo, ".claude", "settings.json")));
 });
 
 test("init keeps other keys and other hooks in an existing settings.json", (t) => {
@@ -108,6 +151,7 @@ test("init refuses an unparseable settings.json and leaves the repo as it was", 
   assert.match(result.stderr, /not valid JSON/);
   assert.equal(readFileSync(join(repo, ".claude", "settings.json"), "utf8"), broken);
   assert.equal(existsSync(join(repo, ".lane")), false);
+  assert.equal(existsSync(join(repo, ".vscode")), false);
 });
 
 test("init refuses a settings.json with hooks it cannot merge into, before writing anything", (t) => {

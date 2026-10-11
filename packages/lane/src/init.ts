@@ -14,6 +14,7 @@ const HOOK_EVENTS = [
   "Stop",
 ];
 const DEFAULT_REDACT = [".env*", "*.pem", "*.key"];
+const SERVE_TASK_LABEL = "lane serve";
 
 type HookEntry = { matcher?: string; hooks?: { type?: string; command?: string }[] };
 type Settings = { hooks?: Record<string, HookEntry[]>; [key: string]: unknown };
@@ -84,6 +85,57 @@ function writeConfig(repoRoot: string): void {
   console.log(`.lane/config.json: written (repo ${config.repo.name}, id ${config.repo.id})`);
 }
 
+// The one IDE integration there is: a task that runs `lane serve` (docs/je-spec-lane.md).
+// tasks.json is JSONC, comments allowed, and we do not parse that. It is also a convenience, not
+// the capture hooks, so a file we cannot read is skipped with the entry to paste, never fatal.
+function addServeTask(repoRoot: string): void {
+  const path = join(repoRoot, ".vscode", "tasks.json");
+  const task = {
+    label: SERVE_TASK_LABEL,
+    type: "shell",
+    command: "lane serve",
+    isBackground: true,
+    problemMatcher: [],
+  };
+  const skipped = (why: string) =>
+    console.log(
+      `.vscode/tasks.json: skipped (${why}). Add this task by hand: ${JSON.stringify(task)}`,
+    );
+
+  let tasksFile: { version?: string; tasks?: { label?: string }[]; [key: string]: unknown } = {
+    version: "2.0.0",
+    tasks: [],
+  };
+  if (existsSync(path)) {
+    try {
+      tasksFile = JSON.parse(readFileSync(path, "utf8"));
+    } catch {
+      skipped("not plain JSON, perhaps it has comments");
+      return;
+    }
+    const usable = typeof tasksFile === "object" && tasksFile !== null && !Array.isArray(tasksFile);
+    if (!usable) {
+      skipped("not a JSON object");
+      return;
+    }
+    tasksFile.tasks ??= [];
+    if (!Array.isArray(tasksFile.tasks)) {
+      skipped('"tasks" is not an array');
+      return;
+    }
+  }
+
+  const tasks = tasksFile.tasks as { label?: string }[];
+  if (tasks.some((existing) => existing.label === SERVE_TASK_LABEL)) {
+    console.log(".vscode/tasks.json: unchanged (task already present)");
+    return;
+  }
+  tasks.push(task);
+  mkdirSync(join(repoRoot, ".vscode"), { recursive: true });
+  writeFileSync(path, `${JSON.stringify(tasksFile, null, 2)}\n`);
+  console.log(`.vscode/tasks.json: written (added task "${SERVE_TASK_LABEL}")`);
+}
+
 export function init(cwd: string): void {
   const repoRoot = findRepoRoot(cwd);
   const settingsPath = join(repoRoot, ".claude", "settings.json");
@@ -97,9 +149,11 @@ export function init(cwd: string): void {
 
   if (addedEvents.length === 0) {
     console.log(".claude/settings.json: unchanged (all hooks already present)");
-    return;
+  } else {
+    mkdirSync(join(repoRoot, ".claude"), { recursive: true });
+    writeFileSync(settingsPath, `${JSON.stringify(settings, null, 2)}\n`);
+    console.log(`.claude/settings.json: written (added ${addedEvents.join(", ")})`);
   }
-  mkdirSync(join(repoRoot, ".claude"), { recursive: true });
-  writeFileSync(settingsPath, `${JSON.stringify(settings, null, 2)}\n`);
-  console.log(`.claude/settings.json: written (added ${addedEvents.join(", ")})`);
+
+  addServeTask(repoRoot);
 }
