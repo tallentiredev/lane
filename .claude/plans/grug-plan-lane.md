@@ -35,11 +35,12 @@ Reorder, skip, or add slices as the codebase teaches you. The plan serves you, n
 **Depends on:** 1, 2
 **Result (2026-10-11):** `src/hook/capture.ts`. Ref update is compare-and-swap with no retry yet (slice 6); no redaction until slice 5. Measured on a 7,048-file, 69 MB repo, in-process (wall is about 4 ms more): **read-only tools (`Read`, `Grep`, `Glob`, `WebFetch`, `WebSearch`) about 29 ms**, they reuse the parent's tree and skip the scan; **writing tools about 50 ms**, at the budget with no headroom; **first call of a session about 55 ms**, down from 215, because the thread's index is seeded from a copy of the user's. Node's own start-up is 15 ms, the bundle's imports another 7 ms. Tried and dropped: untracked cache (10.7 vs 10.9 ms, no gain), compile cache (21.5 vs 21.3 ms, no gain), built-in fsmonitor (unsupported on Linux git). The remaining cost is `git add -A` statting every tracked file (about 11 ms) plus `write-tree` (5 ms); it scales with file count.
 
-### [ ] 4. Capture every hook event
+### [x] 4. Capture every hook event
 **What:** Handle `UserPromptSubmit`, `SessionStart` (startup, resume, compact, clear, fork), `PreCompact`, `SubagentStart`, `SubagentStop` and `Stop`, using the mapping table in `docs/hooks.md`. A `SubagentStop` with an empty `agent_type` is an internal helper: log it, commit nothing.
 **Cut point:** Capture
 **Done when:** feeding each recorded fixture payload to the hook binary produces one commit of the expected type, except the 8 empty-`agent_type` `SubagentStop` fixtures, which produce a log line and no commit; the `resume` and `continue` fixtures land on the same thread as the session they resume; and the `clear` and `fork` fixtures start new threads with `source` recorded.
 **Depends on:** 3
+**Result (2026-10-11):** one `classify()` in `src/hook/capture.ts` maps each hook to its event type and fields; all 63 recorded payloads replay through the built bin into 4 threads and 55 commits, with the 8 helper `SubagentStop`s logged as `ignored`. Only read-only *tool calls* skip the snapshot, so prompts, `Stop` and `session.resume` snapshot: a human's edit between turns is captured at the next prompt instead of being blamed on the agent's next `Edit`. Dropped `session` from the `lane.v1` extras (it would only repeat `thread`). Median hook time on the tiny replay repo is 31 ms.
 
 ### [ ] 5. Redaction and truncation at capture
 **What:** Apply `capture.redact` to both the tree and the event payload before anything is written, never store `Read` output, and cut any payload over 16 KB while keeping the original byte length. Mind the shapes in `docs/hooks.md`: `Read` content is at `tool_response.file.content`, `Write` content appears twice, and `Edit`'s `originalFile` is the whole pre-edit file.

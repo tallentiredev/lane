@@ -27,6 +27,18 @@ type Payload = {
   tool_response?: unknown;
   agent_id?: string;
   agent_type?: string;
+  prompt?: string;
+  source?: string;
+  trigger?: string;
+};
+
+// What a hook payload becomes: a lane event type, its extra fields, and whether the tool that
+// caused it is known not to change files.
+type Classified = {
+  type: string;
+  summary: string;
+  fields: Record<string, unknown>;
+  readOnly?: boolean;
 };
 
 type Repo = { root: string; laneDir: string; userIndex: string; branch: string | null };
@@ -81,7 +93,7 @@ function summarise(tool: string, input: Record<string, unknown> | undefined, pat
   const description = typeof input?.description === "string" ? input.description : "";
   const command = typeof input?.command === "string" ? input.command.split("\n")[0] : "";
   const target = paths[0] ?? (description || command);
-  return `${tool} ${target}`.trim().slice(0, 120);
+  return `${tool} ${target}`.trim();
 }
 
 // Writes the working tree to the thread's own index and returns its tree sha.
@@ -115,10 +127,86 @@ function record(repo: Repo, thread: string, message: string, readOnly: boolean):
   return sha;
 }
 
+// Maps a hook payload to a lane event, or says why it is not one. The table is in docs/hooks.md.
+function classify(payload: Payload, root: string): Classified | { ignored: string } {
+  const subagent = { id: payload.agent_id, type: payload.agent_type };
+
+  switch (payload.hook_event_name) {
+    case "PostToolUse": {
+      const tool = payload.tool_name ?? "unknown";
+      const paths = pathsNamedBy(payload.tool_input, root);
+      // `agent` means "made by a subagent". Only tool calls are made by one: a subagent's own
+      // start and stop are about it, and carry `subagent` instead.
+      const agent = payload.agent_id ? { agent: subagent } : {};
+      return {
+        type: "tool",
+        summary: summarise(tool, payload.tool_input, paths),
+        fields: {
+          tool,
+          paths,
+          input: payload.tool_input ?? null,
+          response: payload.tool_response ?? null,
+          ...agent,
+        },
+        readOnly: READ_ONLY_TOOLS.has(tool),
+      };
+    }
+
+    case "UserPromptSubmit": {
+      const text = payload.prompt ?? "";
+      return { type: "prompt", summary: `Prompt: ${text.split("\n")[0]}`, fields: { text } };
+    }
+
+    case "SessionStart": {
+      const source = payload.source;
+      if (source === "startup" || source === "clear" || source === "fork") {
+        return { type: "session.start", summary: `Session ${source}`, fields: { source } };
+      }
+      if (source === "resume")
+        return { type: "session.resume", summary: "Session resume", fields: {} };
+      if (source === "compact") return { type: "compact", summary: "Compact finished", fields: {} };
+      return { ignored: `SessionStart source=${source}` };
+    }
+
+    case "PreCompact": {
+      const trigger = payload.trigger;
+      return {
+        type: "compact",
+        summary: trigger ? `Compact begins (${trigger})` : "Compact begins",
+        fields: trigger ? { trigger } : {},
+      };
+    }
+
+    case "SubagentStart":
+      return {
+        type: "subagent.spawn",
+        summary: `Subagent ${payload.agent_type}`,
+        fields: { subagent },
+      };
+
+    case "SubagentStop":
+      // Claude Code fires this for its own helpers too (prompt suggestions, the compaction
+      // summary). Real subagents have a type and a matching SubagentStart; helpers have neither.
+      if (!payload.agent_type)
+        return { ignored: "SubagentStop with no agent_type, an internal helper" };
+      return {
+        type: "subagent.return",
+        summary: `Subagent ${payload.agent_type} returned`,
+        fields: { subagent },
+      };
+
+    case "Stop":
+      return { type: "stop", summary: "Stop", fields: {} };
+
+    default:
+      return { ignored: String(payload.hook_event_name) };
+  }
+}
+
 // Returns the outcome for the log. Throws on anything unexpected.
 function handle(payload: Payload, repo: Repo): string {
-  const eventName = payload.hook_event_name;
-  if (eventName !== "PostToolUse") return `ignored (${eventName})`;
+  const classified = classify(payload, repo.root);
+  if ("ignored" in classified) return `ignored (${classified.ignored})`;
 
   const thread = payload.session_id;
   if (!thread || !THREAD_ID.test(thread)) throw new Error(`bad session_id: ${thread}`);
@@ -127,26 +215,20 @@ function handle(payload: Payload, repo: Repo): string {
   if (!existsSync(configPath)) return "skipped (no .lane/config.json, run lane init)";
   const config = JSON.parse(readFileSync(configPath, "utf8"));
 
-  const tool = payload.tool_name ?? "unknown";
-  const paths = pathsNamedBy(payload.tool_input, repo.root);
   const event = {
     schema: "lane.v1",
     thread,
     repo: config.repo,
     branch: repo.branch,
     ts: new Date().toISOString(),
-    type: "tool",
-    summary: summarise(tool, payload.tool_input, paths),
+    type: classified.type,
+    summary: classified.summary.slice(0, 120),
     producer: PRODUCER,
-    tool,
-    paths,
-    input: payload.tool_input ?? null,
-    response: payload.tool_response ?? null,
-    ...(payload.agent_id ? { agent: { id: payload.agent_id, type: payload.agent_type } } : {}),
+    ...classified.fields,
   };
 
   const message = `${event.summary}\n\n${JSON.stringify(event)}\n`;
-  const sha = record(repo, thread, message, READ_ONLY_TOOLS.has(tool));
+  const sha = record(repo, thread, message, classified.readOnly ?? false);
   return `committed ${sha.slice(0, 7)}`;
 }
 

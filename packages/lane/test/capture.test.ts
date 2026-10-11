@@ -34,7 +34,7 @@ const EDIT = mainAgent(fixtures("PostToolUse-Edit"));
 const WRITE = mainAgent(fixtures("PostToolUse-Write"));
 const READ = mainAgent(fixtures("PostToolUse-Read"));
 const SUBAGENT_EDIT = subagent(fixtures("PostToolUse-Edit"));
-const STOP = mainAgent(fixtures("Stop"));
+const HELPER_STOP = fixtures("SubagentStop").find((p) => !p.agent_type) as Payload;
 const THREAD = EDIT.session_id as string;
 
 function git(cwd: string, ...args: string[]): string {
@@ -178,20 +178,23 @@ test("the same works from a linked worktree and lands in the shared repo", (t) =
   assert.deepEqual(worktreeAfter, worktreeBefore);
 });
 
-test("every invocation is logged with its duration, and other events are ignored", (t) => {
+test("every invocation is logged with its duration, and a helper SubagentStop is ignored", (t) => {
   const dir = makeRepo(t);
   writeFileSync(join(dir, "a.txt"), "two\n");
 
   runHook(dir, payloadIn(dir, EDIT));
   const tipAfterEdit = git(dir, "rev-parse", ref);
-  runHook(dir, { ...STOP, cwd: dir });
+  runHook(dir, { ...HELPER_STOP, cwd: dir });
 
   assert.equal(git(dir, "rev-parse", ref), tipAfterEdit);
   const logPath = join(git(dir, "rev-parse", "--absolute-git-dir"), "lane", "lane.log");
   const [committed, ignored] = readFileSync(logPath, "utf8").trim().split("\n");
   assert.match(committed, new RegExp(`hook thread=${THREAD} event=PostToolUse tool=Edit ms=\\d+ `));
   assert.match(committed, /outcome=committed [0-9a-f]{7}$/);
-  assert.match(ignored, /event=Stop ms=\d+ outcome=ignored \(Stop\)$/);
+  assert.match(
+    ignored,
+    /event=SubagentStop ms=\d+ outcome=ignored \(SubagentStop with no agent_type/,
+  );
 });
 
 test("a read-only tool does not scan the worktree; the next writing tool picks the change up", (t) => {
@@ -227,4 +230,111 @@ test("the first snapshot is the working tree even when the user's index says oth
     ["a.txt", "c.txt", "s.txt"],
   );
   assert.equal(git(dir, "show", `${ref}:a.txt`), "edited");
+});
+
+// Every payload recorded in slice 1, oldest first.
+function allFixtures(): Payload[] {
+  const timestamp = (name: string) => Number(name.split("-")[1]);
+  return readdirSync(fixtureDir)
+    .filter((name) => name.endsWith(".json"))
+    .sort((a, b) => timestamp(a) - timestamp(b) || a.localeCompare(b))
+    .map((name) => JSON.parse(readFileSync(join(fixtureDir, name), "utf8")));
+}
+
+// The mapping in docs/hooks.md, restated so the test pins the contract and not the code.
+function expectedType(p: Payload): string | null {
+  const bySource: Record<string, string> = {
+    startup: "session.start",
+    clear: "session.start",
+    fork: "session.start",
+    resume: "session.resume",
+    compact: "compact",
+  };
+  switch (p.hook_event_name) {
+    case "PostToolUse":
+      return "tool";
+    case "UserPromptSubmit":
+      return "prompt";
+    case "PreCompact":
+      return "compact";
+    case "SubagentStart":
+      return "subagent.spawn";
+    case "SubagentStop":
+      return p.agent_type ? "subagent.return" : null;
+    case "Stop":
+      return "stop";
+    case "SessionStart":
+      return bySource[p.source as string] ?? null;
+    default:
+      return null;
+  }
+}
+
+test("every recorded payload becomes the expected event on its own thread", (t) => {
+  const dir = makeRepo(t);
+  const payloads = allFixtures();
+
+  for (const payload of payloads) runHook(dir, { ...payload, cwd: dir });
+
+  // What each thread should hold, oldest first.
+  const expected = new Map<string, string[]>();
+  for (const payload of payloads) {
+    const type = expectedType(payload);
+    if (!type) continue;
+    const thread = payload.session_id as string;
+    expected.set(thread, [...(expected.get(thread) ?? []), type]);
+  }
+
+  const refs = git(dir, "for-each-ref", "--format=%(refname)", "refs/lane/threads").split("\n");
+  assert.equal(refs.length, expected.size);
+
+  for (const [thread, types] of expected) {
+    const log = git(dir, "log", "--reverse", "--format=%B%x00", `refs/lane/threads/${thread}`);
+    const events = log
+      .split("\0")
+      .filter((block) => block.trim())
+      .map((block) => JSON.parse(block.trim().split("\n\n").slice(1).join("\n\n")));
+    assert.deepEqual(
+      events.map((e) => e.type),
+      types,
+      `thread ${thread}`,
+    );
+
+    for (const event of events) {
+      assert.equal(event.thread, thread);
+      if (event.type.startsWith("subagent.")) {
+        assert.equal(typeof event.subagent.id, "string");
+        assert.equal(event.agent, undefined, "a subagent's own start and stop are not made by it");
+      }
+    }
+  }
+
+  // Every thread says how it began: startup, clear or fork.
+  const starts = payloads.filter(
+    (p) =>
+      p.hook_event_name === "SessionStart" &&
+      ["startup", "clear", "fork"].includes(p.source as string),
+  );
+  assert.equal(starts.length, expected.size);
+  for (const start of starts) {
+    const first = git(
+      dir,
+      "log",
+      "--reverse",
+      "--format=%B",
+      `refs/lane/threads/${start.session_id}`,
+    );
+    const event = JSON.parse(first.split("\n\n")[1].split("\n")[0]);
+    assert.equal(event.type, "session.start");
+    assert.equal(event.source, start.source);
+  }
+
+  // The helpers are logged and skipped, not lost.
+  const skipped = payloads.filter((p) => expectedType(p) === null).length;
+  const logPath = join(git(dir, "rev-parse", "--absolute-git-dir"), "lane", "lane.log");
+  const ignoredLines = readFileSync(logPath, "utf8")
+    .split("\n")
+    .filter((l) => l.includes("outcome=ignored"));
+  assert.equal(ignoredLines.length, skipped);
+  assert.ok(skipped > 0);
 });
