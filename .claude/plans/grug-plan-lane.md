@@ -22,7 +22,7 @@ Reorder, skip, or add slices as the codebase teaches you. The plan serves you, n
 **Needs a human:** you have to drive the real session. Not something an agent can do alone.
 **Result (2026-10-11):** see `docs/hooks.md`. `--resume` and `--continue` keep the same `session_id` and have no link; `/clear` and `--fork-session` mint a new `session_id` (`source: clear` / `fork`) with no link either. Subagent calls carry the parent's `session_id` plus `agent_id` and `agent_type`. `PostToolUse` hooks do run concurrently. **Decided:** one thread per `session_id`; events carry `agent: {id, type}`; the read model decides how subagents are drawn (lane or span). Capture stays out of that question. `scripts/dump-hook.mjs` and `scripts/dump-hooks.settings.json` are throwaway: delete them when slice 3 lands.
 
-### [ ] 2. Scaffold and `lane init`
+### [x] 2. Scaffold and `lane init`
 **What:** npm workspaces with `packages/schema` and `packages/lane`, TypeScript, esbuild, `node:test`, formatter and linter, and a `lane` bin whose `init` writes `.lane/config.json` and the hook entries in `.claude/settings.json`. Move the three spec documents into `docs/` as the spec's layout says, and fix the paths in `CLAUDE.md` and `README.md`.
 **Cut point:** none — infrastructure (spec step 1)
 **Done when:** a test runs `lane init` in a temp repo and finds a `repo.id` UUID, `repo.name` and the default redact globs in the config, and all seven hook entries in settings (the spec's six plus `SubagentStart`); running it twice changes nothing; an existing `settings.json` keeps its other keys. `npm test`, lint and format all pass, and the commands are recorded in `.claude/rules/code-style.md`.

@@ -1,0 +1,24 @@
+{
+  "name": "lane-workspace",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "npm run build -w @tallentiredev/lane",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --experimental-strip-types --test 'packages/*/test/**/*.test.ts'",
+    "lint": "biome check .",
+    "format": "biome check --write ."
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.5.15",
+    "@types/node": "^22.20.5",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}

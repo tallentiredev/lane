@@ -21,10 +21,11 @@ Lane records every change a Claude Code agent makes in this repo as a commit on 
 
 ## Key files
 
-- `je-spec-lane.md`: the spec for this project. Read it before building anything.
-- `schema-lane-v1.md`: the `lane.v1` event contract. Read before touching event shapes.
-- `je-spec-collector.md`: team server spec. Not built yet; do not start it.
+- `docs/je-spec-lane.md`: the spec for this project. Read it before building anything.
+- `docs/schema-lane-v1.md`: the `lane.v1` event contract. Read before touching event shapes.
+- `docs/je-spec-collector.md`: team server spec. Not built yet; do not start it.
+- `docs/hooks.md`: what Claude Code's hook payloads actually carry. Read before touching capture.
 
-Build order is "What Claude Code Should Build First" in `je-spec-lane.md`, steps 0 to 8, one commit each.
+Build order is "What Claude Code Should Build First" in `docs/je-spec-lane.md`, steps 0 to 8, one commit each.
 
 Rules auto-load from `.claude/rules/`.

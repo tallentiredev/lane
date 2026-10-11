@@ -1,0 +1,11 @@
+{
+  "name": "@tallentiredev/lane",
+  "version": "0.0.0",
+  "type": "module",
+  "bin": {
+    "lane": "dist/cli.js"
+  },
+  "scripts": {
+    "build": "esbuild src/cli.ts --bundle --platform=node --target=node22 --format=esm --outfile=dist/cli.js"
+  }
+}
