@@ -1,0 +1,18 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories:
+      - "/"
+      - "/packages/lane"
+      - "/packages/schema"
+    schedule:
+      interval: weekly
+    # Minor and patch updates arrive together. Major ones stay separate.
+    groups:
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
+      npm-routine:
+        patterns: ["*"]
+        update-types: [minor, patch]
